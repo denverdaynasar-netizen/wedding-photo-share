@@ -525,7 +525,7 @@ function GuestEventContent() {
       {/* Main Gallery Area */}
       <main className="max-w-4xl w-full mx-auto px-3 sm:px-6 space-y-6">
         {/* Prominent Upload Action Card */}
-        {event.uploadEnabled && (
+        {event.uploadEnabled ? (
           <div className="glass-panel rounded-3xl p-6 sm:p-8 text-center shadow-sm space-y-4 border border-stone-200/80">
             <div>
               <span className="text-[10px] uppercase tracking-[0.25em] text-[#9C7A4A] font-semibold block mb-1">
@@ -561,6 +561,18 @@ function GuestEventContent() {
                 <span>Upload Photos</span>
               </button>
             </div>
+          </div>
+        ) : (
+          <div className="glass-panel rounded-3xl p-6 text-center shadow-sm space-y-2 border border-stone-200/80">
+            <span className="text-[10px] uppercase tracking-[0.25em] text-stone-400 font-semibold block">
+              Uploads Closed
+            </span>
+            <h2 className="text-xl sm:text-2xl font-serif font-light text-stone-800">
+              Photo Uploads Have Ended
+            </h2>
+            <p className="text-xs text-stone-500 font-light max-w-md mx-auto">
+              The upload window for this event has closed, but you can still browse and download all shared memories in the gallery below.
+            </p>
           </div>
         )}
 

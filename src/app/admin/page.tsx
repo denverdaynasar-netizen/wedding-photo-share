@@ -55,6 +55,8 @@ export default function AdminPage() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [submittingEvent, setSubmittingEvent] = useState(false);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
+  const [deletingEventSlug, setDeletingEventSlug] = useState<string | null>(null);
+  const [togglingUploadSlug, setTogglingUploadSlug] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Form fields
@@ -274,19 +276,58 @@ export default function AdminPage() {
 
   // Toggle Upload on/off
   const toggleUpload = async (eventToToggle: EventWithStats) => {
+    setTogglingUploadSlug(eventToToggle.slug);
     try {
       const res = await fetch(`/api/events/${eventToToggle.slug}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uploadEnabled: !eventToToggle.uploadEnabled }),
       });
-      if (res.ok) {
-        setEvents((prev) =>
-          prev.map((e) => (e.slug === eventToToggle.slug ? { ...e, uploadEnabled: !e.uploadEnabled } : e))
-        );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update upload status');
       }
-    } catch (err) {
+      setEvents((prev) =>
+        prev.map((e) => (e.slug === eventToToggle.slug ? { ...e, uploadEnabled: !e.uploadEnabled } : e))
+      );
+    } catch (err: any) {
       console.error('Failed to toggle upload status:', err);
+      alert(err.message || 'Failed to toggle upload status');
+    } finally {
+      setTogglingUploadSlug(null);
+    }
+  };
+
+  // Delete Event
+  const handleDeleteEvent = async (eventToDelete: EventWithStats) => {
+    const label = eventToDelete.subtitle || eventToDelete.name;
+    if (
+      !confirm(
+        `Delete "${label}" (/e/${eventToDelete.slug}) from the portal?\n\nYour Google Drive folder and existing photos will remain safe in Google Drive.`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingEventSlug(eventToDelete.slug);
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(eventToDelete.slug)}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to delete event');
+      }
+
+      const remaining = events.filter((e) => e.slug !== eventToDelete.slug);
+      setEvents(remaining);
+      if (activeSlug === eventToDelete.slug) {
+        setActiveSlug(remaining.length > 0 ? remaining[0].slug : null);
+      }
+    } catch (err: any) {
+      alert(err.message || 'Failed to delete event');
+    } finally {
+      setDeletingEventSlug(null);
     }
   };
 
@@ -476,7 +517,7 @@ export default function AdminPage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={openEditModal}
                       className="px-3 py-1.5 rounded-xl border border-stone-200 text-xs font-medium text-stone-700 hover:bg-stone-50 transition flex items-center gap-1.5"
@@ -512,6 +553,16 @@ export default function AdminPage() {
                       <span>Preview Page</span>
                       <ExternalLink className="w-3 h-3 text-stone-400" />
                     </a>
+
+                    <button
+                      onClick={() => handleDeleteEvent(activeEvent)}
+                      disabled={deletingEventSlug === activeEvent.slug}
+                      className="px-3 py-1.5 rounded-xl border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 transition flex items-center gap-1.5 disabled:opacity-50"
+                      title="Remove event from portal (keeps Drive folder)"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{deletingEventSlug === activeEvent.slug ? 'Deleting...' : 'Delete'}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -536,18 +587,33 @@ export default function AdminPage() {
                   </div>
 
                   <div className="bg-stone-50 rounded-2xl p-3.5 border border-stone-100">
-                    <span className="text-[11px] text-stone-500 block uppercase font-medium">Upload Status</span>
-                    <button
-                      onClick={() => toggleUpload(activeEvent)}
-                      className={`mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold transition ${
-                        activeEvent.uploadEnabled
-                          ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                          : 'bg-stone-200 text-stone-700 hover:bg-stone-300'
-                      }`}
-                    >
-                      <span className={`w-2 h-2 rounded-full ${activeEvent.uploadEnabled ? 'bg-emerald-500' : 'bg-stone-400'}`} />
-                      <span>{activeEvent.uploadEnabled ? 'Active' : 'Paused'}</span>
-                    </button>
+                    <span className="text-[11px] text-stone-500 block uppercase font-medium">Guest Uploads</span>
+                    <div className="mt-1.5 flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={activeEvent.uploadEnabled}
+                        aria-label="Toggle guest uploads"
+                        disabled={togglingUploadSlug === activeEvent.slug}
+                        onClick={() => toggleUpload(activeEvent)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 ${
+                          activeEvent.uploadEnabled ? 'bg-emerald-500' : 'bg-stone-300'
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                            activeEvent.uploadEnabled ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                      <span
+                        className={`text-xs font-semibold ${
+                          activeEvent.uploadEnabled ? 'text-emerald-700' : 'text-stone-500'
+                        }`}
+                      >
+                        {activeEvent.uploadEnabled ? 'Enabled' : 'Disabled'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
