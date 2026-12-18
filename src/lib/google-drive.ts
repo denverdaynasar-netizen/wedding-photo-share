@@ -469,6 +469,89 @@ export async function getPhotoStream(
 }
 
 /**
+ * Fetches a lightweight resized thumbnail (~25-60KB) from Google Drive's thumbnailLink,
+ * falling back to the full stream only if Drive hasn't generated a thumbnail yet.
+ */
+export async function getPhotoThumbnail(
+  fileId: string,
+  folderId?: string
+): Promise<{
+  data?: ArrayBuffer;
+  stream?: Readable;
+  mimeType: string;
+  size?: number;
+  isThumbnail: boolean;
+}> {
+  if (!isDriveConfigured()) {
+    const full = await getPhotoStream(fileId, folderId);
+    return {
+      stream: full.stream,
+      mimeType: full.mimeType,
+      size: full.size,
+      isThumbnail: true,
+    };
+  }
+
+  const drive = getDriveClient();
+  const metaRes = await drive.files.get({
+    fileId,
+    fields: 'id, name, mimeType, size, thumbnailLink',
+  });
+
+  const rawThumbLink = metaRes.data.thumbnailLink;
+  if (rawThumbLink) {
+    // Request a crisp 600px thumbnail (~25-60KB) instead of the full 1-2MB photo
+    const sizedThumbUrl = rawThumbLink.replace(/=s\d+(?:-[a-z0-9]+)?/i, '=s600');
+    const candidateUrls =
+      sizedThumbUrl !== rawThumbLink ? [sizedThumbUrl, rawThumbLink] : [rawThumbLink];
+
+    try {
+      const oauth2Client = getOAuth2Client();
+      const tokenResponse = await oauth2Client.getAccessToken();
+      const accessToken = tokenResponse.token;
+
+      for (const candidateUrl of candidateUrls) {
+        let thumbRes: Response | null = null;
+        if (accessToken) {
+          thumbRes = await fetch(candidateUrl, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+        }
+        if (!thumbRes || !thumbRes.ok) {
+          thumbRes = await fetch(candidateUrl);
+        }
+        if (thumbRes.ok) {
+          const data = await thumbRes.arrayBuffer();
+          if (data.byteLength > 0) {
+            return {
+              data,
+              mimeType: thumbRes.headers.get('content-type') || 'image/jpeg',
+              size: data.byteLength,
+              isThumbnail: true,
+            };
+          }
+        }
+      }
+    } catch (thumbErr) {
+      console.warn(`Thumbnail fetch failed for ${fileId}, falling back to full stream:`, thumbErr);
+    }
+  }
+
+  // Fallback for brand-new uploads where Drive hasn't generated a thumbnail yet
+  const mediaRes = await drive.files.get(
+    { fileId, alt: 'media' },
+    { responseType: 'stream' }
+  );
+
+  return {
+    stream: mediaRes.data as unknown as Readable,
+    mimeType: metaRes.data.mimeType || 'image/jpeg',
+    size: metaRes.data.size ? Number(metaRes.data.size) : undefined,
+    isThumbnail: false,
+  };
+}
+
+/**
  * Soft deletes (moves to trash) a photo.
  */
 export async function trashPhoto(fileId: string, folderId?: string): Promise<boolean> {

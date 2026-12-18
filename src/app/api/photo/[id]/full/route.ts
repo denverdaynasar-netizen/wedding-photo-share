@@ -22,11 +22,20 @@ export async function GET(
         stream.on('end', () => controller.close());
         stream.on('error', (err) => controller.error(err));
       },
+      cancel() {
+        stream.destroy();
+      },
     });
 
     const headers = new Headers();
     headers.set('Content-Type', mimeType || 'image/jpeg');
-    headers.set('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+    // Cache full photos at Vercel's Edge CDN for 30 days so repeated lightbox views/downloads use 0 Fast Origin Transfer
+    headers.set(
+      'Cache-Control',
+      'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400, immutable'
+    );
+    headers.set('CDN-Cache-Control', 'public, s-maxage=2592000, stale-while-revalidate=86400');
+    headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=2592000, stale-while-revalidate=86400');
     if (size) {
       headers.set('Content-Length', size.toString());
     }
