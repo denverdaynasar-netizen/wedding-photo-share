@@ -2,7 +2,7 @@
  * Client-side image processing:
  * 1. Validates image type (JPG, PNG, WEBP, HEIC/HEIF) and 20MB limit.
  * 2. Converts HEIC/HEIF to JPEG via heic2any.
- * 3. Compresses & resizes with browser-image-compression to max 2400px, quality ~0.85, target <2MB.
+ * 3. Compresses & resizes with browser-image-compression to max 1920px, quality ~0.80, target <0.75MB.
  */
 
 export interface ProcessedImage {
@@ -81,10 +81,10 @@ export async function processImageForUpload(
     const workingFile = new File([workingBlob], fileName, { type: 'image/jpeg' });
 
     const options = {
-      maxSizeMB: 3.5,
-      maxWidthOrHeight: 2880,
+      maxSizeMB: 0.75,
+      maxWidthOrHeight: 1920,
       useWebWorker: true,
-      initialQuality: 0.88,
+      initialQuality: 0.8,
       fileType: 'image/jpeg',
       alwaysKeepResolution: false,
     };
@@ -94,7 +94,7 @@ export async function processImageForUpload(
   } catch (compErr) {
     console.warn('browser-image-compression fallback to canvas resize:', compErr);
     // Canvas fallback
-    compressedBlob = await canvasResizeFallback(workingBlob, 2880, 0.88);
+    compressedBlob = await canvasResizeFallback(workingBlob, 1920, 0.8);
   }
 
   const finalFile = new File([compressedBlob], fileName.replace(/\.[^/.]+$/, '') + '.jpg', {
